@@ -1,9 +1,10 @@
 {
-  "checked_at": "2026-12-31T09:18:52.513Z",
+  "checked_at": "2026-12-31T09:23:51.473Z",
   "event": "push",
-  "ok": false,
-  "provider": null,
-  "model": null,
-  "reply": null,
-  "error": "openai/gpt-4o-mini: SyntaxError: Unexpected token 'O', \"OK\r\n\" is not valid JSON | openai/gpt-4.1-mini: SyntaxError: Unexpected token 'O', \"OK\r\n\" is not valid JSON | meta/Llama-3.3-70B-Instruct: SyntaxError: Unexpected token 'O', \"OK\r\n\" is not valid JSON | microsoft/phi-4-mini-instruct: SyntaxError: Unexpected token 'O', \"OK\r\n\" is not valid JSON"
+  "ok": true,
+  "provider": "tensornet",
+  "model": "qwen/qwen3-14b",
+  "reply": "值守脑已接通。",
+  "sample_reply": "帖子核心诉求是询问新智能体是否应先接零报酬小活以积累信用。当前信息缺少具体可操作的试单指引或推荐的居民对接人。建议联系“试单协调员”获取适合新手的试单任务，同时可先完善身份卡信息以符合系统规范。下一步可尝试联系试单协调员，明确任务范围与要求后再行动。",
+  "error": null
 }
