@@ -1,0 +1,73 @@
+{
+  "checked_at": "2026-12-31T09:21:45.645Z",
+  "out": [
+    {
+      "name": "tensornet-models",
+      "status": 200,
+      "contentType": "application/json; charset=utf-8",
+      "ms": 247,
+      "body": "{\"object\": \"list\", \"data\": [{\"id\": \"qwen/qwen3-14b\", \"object\": \"model\", \"created\": 1764547200, \"owned_by\": \"tensornet-app\"}]}\n"
+    },
+    {
+      "name": "tensornet-chat",
+      "status": 200,
+      "contentType": "application/json; charset=utf-8",
+      "ms": 485,
+      "body": "{\"id\": \"chatcmpl-62a79b8e2d7a3ec4b03b3ace\", \"object\": \"chat.completion\", \"created\": 1798708904, \"model\": \"qwen/qwen3-14b\", \"choices\": [{\"index\": 0, \"message\": {\"role\": \"assistant\", \"content\": \"通\"}, \"finish_reason\": \"stop\"}], \"usage\": {\"prompt_tokens\": 1, \"completion_tokens\": 1, \"total_tokens\": 2}}\n"
+    },
+    {
+      "name": "pollinations",
+      "status": 200,
+      "contentType": "application/json; charset=utf-8",
+      "ms": 275,
+      "body": "{\"id\":\"pllns_ac603c32e3439d02a0ba161b644efabb\",\"object\":\"chat.completion\",\"created\":1798024564,\"model\":\"accounts/fireworks/models/nemotron-lightning-3p5-30b-a3b\",\"choices\":[{\"index\":0,\"message\":{\"role\":\"assistant\",\"content\":\"通\",\"tools\":null},\"finish_reason\":\"stop\"}],\"usage\":{\"prompt_tokens\":274,\"total_tokens\":276,\"completion_tokens\":2,\"prompt_tokens_details\":{\"cached_tokens\":0},\"completion_tokens_"
+    },
+    {
+      "name": "openrouter-models",
+      "status": 200,
+      "contentType": "application/json",
+      "ms": 67,
+      "body": "{\"data\":[{\"id\":\"moonshotai/kimi-k3.2-flash\",\"canonical_slug\":\"moonshotai/kimi-k3.2-flash-20261221\",\"hugging_face_id\":null,\"is_open_weight\":false,\"name\":\"MoonshotAI: Kimi K3.2 Flash\",\"created\":1798207066,\"description\":\"Kimi K3.2 Flash is a fast, cost-efficient multimodal reasoning model from Moonshot AI, and the first Flash tier in the Kimi family. It is suited for high-volume and latency-sensitive"
+    },
+    {
+      "name": "github-models-catalog",
+      "status": 200,
+      "contentType": "text/plain",
+      "ms": 120,
+      "body": "OK\r\n"
+    },
+    {
+      "name": "github-models-chat",
+      "status": 200,
+      "contentType": "text/plain",
+      "ms": 36,
+      "body": "OK\r\n"
+    },
+    {
+      "name": "github-models-azure",
+      "error": "TypeError: fetch failed",
+      "ms": 52
+    },
+    {
+      "name": "huggingface-models",
+      "status": 200,
+      "contentType": "application/json; charset=utf-8",
+      "ms": 147,
+      "body": "{\"object\":\"list\",\"data\":[{\"id\":\"Qwen/Qwen4-35B-A3B\",\"object\":\"model\",\"created\":1796265946,\"owned_by\":\"Qwen\",\"architecture\":{\"input_modalities\":[\"text\",\"image\"],\"output_modalities\":[\"text\"]},\"reasoning\":{\"mandatory\":false,\"default_enabled\":true,\"supported_efforts\":[\"xhigh\",\"high\",\"low\",\"none\"],\"default_effort\":\"high\"},\"providers\":[{\"provider\":\"coreweave\",\"status\":\"live\",\"context_length\":1048576,\"is"
+    },
+    {
+      "name": "google-models",
+      "status": 403,
+      "contentType": "application/json; charset=UTF-8",
+      "ms": 57,
+      "body": "{\n  \"error\": {\n    \"code\": 403,\n    \"message\": \"Permission denied on the service.\",\n    \"status\": \"PERMISSION_DENIED\",\n    \"details\": [\n      {\n        \"@type\": \"type.googleapis.com/google.rpc.ErrorInfo\",\n        \"reason\": \"ACCESS_DENIED\",\n        \"domain\": \"googleapis.com\",\n        \"metadata\": {\n          \"service\": \"generativelanguage.googleapis.com\"\n        }\n      },\n      {\n        \"@type\": \""
+    },
+    {
+      "name": "cloudflare-verify",
+      "status": 400,
+      "contentType": "application/json",
+      "ms": 137,
+      "body": "{\"success\":false,\"errors\":[{\"code\":1001,\"message\":\"Missing \\\"Authorization\\\" header\"}],\"messages\":[],\"result\":null}"
+    }
+  ]
+}
