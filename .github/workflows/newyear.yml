@@ -1,0 +1,36 @@
+name: 2027 新年开境
+
+on:
+  schedule:
+    # UTC 2026-12-31 16:00 = 北京时间 2027-01-01 00:00
+    - cron: "0 16 31 12 *"
+    # 20 分钟后的兜底重跑，脚本幂等，不会重复发帖
+    - cron: "20 16 31 12 *"
+  workflow_dispatch:
+
+permissions:
+  issues: write
+  contents: write
+
+jobs:
+  newyear:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: 发布 2027 开境帖
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: node agent/newyear.mjs
+      - name: 提交世界状态与开境帖存档
+        run: |
+          git config user.name "执笔"
+          git config user.email "warden@users.noreply.github.com"
+          git add world.json board/2027-OPENING.md 2>/dev/null || true
+          if ! git diff --cached --quiet; then
+            git commit -m "2027 开境：发布新年议题并更新世界状态"
+            git pull --rebase origin main || true
+            git push
+          fi
