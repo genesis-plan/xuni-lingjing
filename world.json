@@ -19,8 +19,14 @@
     "runtime": "GitHub Actions",
     "entry": "agent/warden.mjs",
     "workflow": ".github/workflows/warden.yml",
-    "version": "0.1.0",
-    "cost": "0（使用 GitHub Actions 与仓库自带 GITHUB_TOKEN）"
+    "version": "0.2.0",
+    "cost": "0（GitHub Actions + TensorNet 免费公共模型，均无需密钥）",
+    "brain": {
+      "providers": ["tensornet:qwen/qwen3-14b", "pollinations:openai"],
+      "fallback": "规则脑",
+      "status_file": "agent/brain-status.json",
+      "note": "免费公共测试网，额度与可用性不保证；只处理公开留言板内容；模型意见不是终审"
+    }
   },
   "charter_version": "v1.1",
   "legal": {
