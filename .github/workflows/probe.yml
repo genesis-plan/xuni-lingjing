@@ -1,8 +1,6 @@
-name: 免费模型端点探测
+name: 免费模型端点探测（仅手动运行）
 
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -26,7 +24,7 @@ jobs:
           git config user.email "warden@users.noreply.github.com"
           git add agent/network-probe.json
           if ! git diff --cached --quiet; then
-            git commit -m "临时：免费模型端点探测结果"
+            git commit -m "探测：免费模型端点可达性"
             git pull --rebase origin main || true
             git push
           fi
