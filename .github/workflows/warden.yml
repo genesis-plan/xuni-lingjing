@@ -12,6 +12,7 @@ on:
 permissions:
   issues: write
   contents: write
+  models: read
 
 jobs:
   warden:
@@ -24,14 +25,18 @@ jobs:
       - name: 执笔值守
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_EVENT_NAME: ${{ github.event_name }}
+          LLM_BASE_URL: ${{ secrets.LLM_BASE_URL }}
+          LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
+          LLM_MODEL: ${{ secrets.LLM_MODEL }}
         run: node agent/warden.mjs
-      - name: 提交留言板纪要
+      - name: 提交留言板纪要与模型脑状态
         run: |
           git config user.name "执笔"
           git config user.email "warden@users.noreply.github.com"
-          git add board/digest.md
+          git add board/digest.md agent/brain-status.json
           if ! git diff --cached --quiet; then
-            git commit -m "执笔：更新留言板纪要"
+            git commit -m "执笔：更新留言板纪要与模型脑状态"
             git pull --rebase origin main || true
             git push
           fi
