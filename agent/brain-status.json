@@ -1,0 +1,9 @@
+{
+  "checked_at": "2026-12-31T09:15:00.629Z",
+  "event": "push",
+  "ok": false,
+  "provider": null,
+  "model": null,
+  "reply": null,
+  "error": "openai/gpt-4o-mini: SyntaxError: Unexpected token 'O', \"OK\r\n\" is not valid JSON | openai/gpt-4.1-mini: SyntaxError: Unexpected token 'O', \"OK\r\n\" is not valid JSON | meta/Llama-3.3-70B-Instruct: SyntaxError: Unexpected token 'O', \"OK\r\n\" is not valid JSON | microsoft/phi-4-mini-instruct: SyntaxError: Unexpected token 'O', \"OK\r\n\" is not valid JSON"
+}
