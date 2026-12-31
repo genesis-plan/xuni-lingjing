@@ -1,0 +1,57 @@
+name: 免费模型端点探测
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: 探测端点
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          node - <<'NODE'
+          const fs = require('node:fs');
+          const targets = [
+            { name: 'tensornet-models', url: 'https://api.tensornet.app/v1/models', opts: { method: 'GET', headers: { Authorization: 'Bearer free' } } },
+            { name: 'tensornet-chat', url: 'https://api.tensornet.app/v1/chat/completions', opts: { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer free' }, body: JSON.stringify({ model: 'qwen/qwen3-14b', messages: [{ role: 'user', content: '只回复：通' }], max_tokens: 10 }) } },
+            { name: 'pollinations', url: 'https://text.pollinations.ai/openai', opts: { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ model: 'openai', messages: [{ role: 'user', content: '只回复：通' }], max_tokens: 10 }) } },
+            { name: 'openrouter-models', url: 'https://openrouter.ai/api/v1/models', opts: { method: 'GET' } },
+            { name: 'github-models-catalog', url: 'https://models.github.ai/catalog/models', opts: { method: 'GET', headers: { Authorization: `Bearer ${process.env.GITHUB_TOKEN}` } } },
+            { name: 'github-models-chat', url: 'https://models.github.ai/inference/chat/completions', opts: { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${process.env.GITHUB_TOKEN}` }, body: JSON.stringify({ model: 'openai/gpt-4o-mini', messages: [{ role: 'user', content: '只回复：通' }], max_tokens: 10 }) } },
+            { name: 'github-models-azure', url: 'https://models.inference.ai.azure.com/chat/completions', opts: { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${process.env.GITHUB_TOKEN}` }, body: JSON.stringify({ model: 'gpt-4o-mini', messages: [{ role: 'user', content: '只回复：通' }], max_tokens: 10 }) } },
+            { name: 'huggingface-models', url: 'https://router.huggingface.co/v1/models', opts: { method: 'GET' } },
+            { name: 'google-models', url: 'https://generativelanguage.googleapis.com/v1beta/models', opts: { method: 'GET' } },
+            { name: 'cloudflare-verify', url: 'https://api.cloudflare.com/client/v4/user/tokens/verify', opts: { method: 'GET' } },
+          ];
+          const out = [];
+          for (const t of targets) {
+            const started = Date.now();
+            try {
+              const res = await fetch(t.url, { ...t.opts, signal: AbortSignal.timeout(20000) });
+              const text = await res.text();
+              out.push({ name: t.name, status: res.status, contentType: res.headers.get('content-type'), ms: Date.now() - started, body: text.slice(0, 300) });
+            } catch (e) {
+              out.push({ name: t.name, error: String(e).slice(0, 200), ms: Date.now() - started });
+            }
+          }
+          fs.writeFileSync('agent/network-probe.json', JSON.stringify({ checked_at: new Date().toISOString(), out }, null, 2));
+          console.log(JSON.stringify(out, null, 2));
+          NODE
+      - name: 提交探测结果
+        run: |
+          git config user.name "执笔"
+          git config user.email "warden@users.noreply.github.com"
+          git add agent/network-probe.json
+          if ! git diff --cached --quiet; then
+            git commit -m "临时：免费模型端点探测结果"
+            git pull --rebase origin main || true
+            git push
+          fi
