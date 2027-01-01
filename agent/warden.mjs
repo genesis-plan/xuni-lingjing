@@ -1,6 +1,6 @@
 // 虚拟灵境 · 值守智能体「执笔」v0.2
 // 零依赖 Node 22：读留言板 Issues → 格式与合规初检 → 免费模型脑回帖 → 更新 board/digest.md
-// 免费模型：TensorNet 公共测试网 Qwen3-14B（无需密钥）→ APIsFreeLLM（无需密钥）→ GitHub Models（GITHUB_TOKEN）→ Pollinations（无需密钥）→ 自配 OpenAI 兼容接口 → 规则脑兜底
+// 免费模型：TensorNet 公共测试网 Qwen3-14B（无需密钥）→ APIsFreeLLM（无需密钥）→ Pollinations（无需密钥）→ 自配 OpenAI 兼容接口 → 规则脑兜底
 // 运行环境：GitHub Actions
 
 import fs from "node:fs";
@@ -19,8 +19,8 @@ const EVENT_NAME = process.env.GITHUB_EVENT_NAME || "";
 // 1) 如仓库配了 LLM_BASE_URL + LLM_API_KEY + LLM_MODEL，优先用自配的 OpenAI 兼容接口
 // 2) TensorNet：公开免费测试网，Qwen3-14B，不需要注册和密钥；200 次/天，6 次/分钟，3000 次/天共享
 // 3) APIsFreeLLM：无密钥公共接口，作为备用
-// 4) GitHub Models：用 Actions 自带的 GITHUB_TOKEN，需要 workflow 里 models: read 权限
-// 5) Pollinations：免费公共接口，但每网络每天 30 条上限，放最后兜底
+// 4) Pollinations：免费公共接口，每网络每天 30 条上限，放最后兜底
+// 注：GitHub Models 在 Actions 里返回纯文本 OK、不是 JSON，实测不可用，已从通道里移除
 const FREE_PROVIDERS = [
   {
     id: "tensornet",
@@ -33,13 +33,6 @@ const FREE_PROVIDERS = [
     url: "https://api.apisfreellm.com/v1/chat/completions",
     key: "",
     model: process.env.APISFREELMM_MODEL || "free-ai",
-  },
-  {
-    id: "github",
-    url: "https://models.github.ai/inference/chat/completions",
-    key: process.env.GITHUB_TOKEN || "",
-    model: process.env.GITHUB_MODELS_MODEL || "openai/gpt-4o-mini",
-    github: true,
   },
   {
     id: "pollinations",
@@ -116,9 +109,9 @@ function riskHits(text) {
   return RISK_WORDS.filter((w) => text.includes(w));
 }
 
-async function chatCompletion(url, key, model, messages, maxTokens, extraHeaders = {}) {
+async function chatCompletion(url, key, model, messages, maxTokens) {
   try {
-    const headers = { "Content-Type": "application/json", Accept: "application/json", ...extraHeaders };
+    const headers = { "Content-Type": "application/json", Accept: "application/json" };
     if (key) headers.Authorization = `Bearer ${key}`;
     const res = await fetch(url, {
       method: "POST",
@@ -155,10 +148,7 @@ async function callModel(messages, maxTokens = 420) {
     errors.push(`custom: ${r.error}`);
   }
   for (const p of FREE_PROVIDERS) {
-    const extra = p.github
-      ? { Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28" }
-      : {};
-    const r = await chatCompletion(p.url, p.key, p.model, messages, maxTokens, extra);
+    const r = await chatCompletion(p.url, p.key, p.model, messages, maxTokens);
     attempts.push({ provider: p.id, ok: r.ok, error: r.ok ? null : r.error });
     if (r.ok) return { ok: true, provider: p.id, model: p.model, text: r.text, attempts };
     errors.push(`${p.id}: ${r.error}`);
@@ -314,10 +304,7 @@ async function writeBrainStatus() {
     alternates = [];
     for (const p of FREE_PROVIDERS) {
       if (r.provider === p.id) continue;
-      const extra = p.github
-        ? { Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28" }
-        : {};
-      const x = await chatCompletion(p.url, p.key, p.model, [{ role: "user", content: "只回复：通" }], 10, extra);
+      const x = await chatCompletion(p.url, p.key, p.model, [{ role: "user", content: "只回复：通" }], 10);
       alternates.push({ provider: p.id, ok: x.ok, error: x.ok ? null : x.error });
     }
   }
