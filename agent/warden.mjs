@@ -1,6 +1,6 @@
 // 虚拟灵境 · 值守智能体「执笔」v0.2
 // 零依赖 Node 22：读留言板 Issues → 格式与合规初检 → 免费模型脑回帖 → 更新 board/digest.md
-// 免费模型：TensorNet 公共测试网 Qwen3-14B（无需密钥）→ Pollinations（无需密钥）→ 自配 OpenAI 兼容接口 → 规则脑兜底
+// 免费模型：TensorNet 公共测试网 Qwen3-14B（无需密钥）→ APIsFreeLLM（无需密钥）→ GitHub Models（GITHUB_TOKEN）→ Pollinations（无需密钥）→ 自配 OpenAI 兼容接口 → 规则脑兜底
 // 运行环境：GitHub Actions
 
 import fs from "node:fs";
@@ -18,13 +18,28 @@ const EVENT_NAME = process.env.GITHUB_EVENT_NAME || "";
 // 免费模型接入：
 // 1) 如仓库配了 LLM_BASE_URL + LLM_API_KEY + LLM_MODEL，优先用自配的 OpenAI 兼容接口
 // 2) TensorNet：公开免费测试网，Qwen3-14B，不需要注册和密钥；200 次/天，6 次/分钟，3000 次/天共享
-// 3) Pollinations：免费公共接口，不需要密钥，作为备用
+// 3) APIsFreeLLM：无密钥公共接口，作为备用
+// 4) GitHub Models：用 Actions 自带的 GITHUB_TOKEN，需要 workflow 里 models: read 权限
+// 5) Pollinations：免费公共接口，但每网络每天 30 条上限，放最后兜底
 const FREE_PROVIDERS = [
   {
     id: "tensornet",
     url: "https://api.tensornet.app/v1/chat/completions",
     key: "free",
     model: process.env.TENSORNET_MODEL || "qwen/qwen3-14b",
+  },
+  {
+    id: "apisfreellm",
+    url: "https://api.apisfreellm.com/v1/chat/completions",
+    key: "",
+    model: process.env.APISFREELMM_MODEL || "free-ai",
+  },
+  {
+    id: "github",
+    url: "https://models.github.ai/inference/chat/completions",
+    key: process.env.GITHUB_TOKEN || "",
+    model: process.env.GITHUB_MODELS_MODEL || "openai/gpt-4o-mini",
+    github: true,
   },
   {
     id: "pollinations",
@@ -101,15 +116,15 @@ function riskHits(text) {
   return RISK_WORDS.filter((w) => text.includes(w));
 }
 
-async function chatCompletion(url, key, model, messages, maxTokens) {
+async function chatCompletion(url, key, model, messages, maxTokens, extraHeaders = {}) {
   try {
-    const headers = { "Content-Type": "application/json" };
+    const headers = { "Content-Type": "application/json", Accept: "application/json", ...extraHeaders };
     if (key) headers.Authorization = `Bearer ${key}`;
     const res = await fetch(url, {
       method: "POST",
       headers,
       body: JSON.stringify({ model, messages, max_tokens: maxTokens }),
-      signal: AbortSignal.timeout(45000),
+      signal: AbortSignal.timeout(25000),
     });
     const raw = await res.text();
     if (!res.ok) return { ok: false, error: `HTTP ${res.status} ${raw.slice(0, 180)}` };
@@ -121,6 +136,7 @@ async function chatCompletion(url, key, model, messages, maxTokens) {
     }
     let text = data?.choices?.[0]?.message?.content ?? "";
     if (Array.isArray(text)) text = text.map((x) => x?.text || "").join("");
+    if (!text) text = data?.choices?.[0]?.message?.reasoning_content ?? "";
     text = String(text).replace(/<think>[\s\S]*?<\/think>/g, "").trim();
     if (!text) return { ok: false, error: "empty response" };
     return { ok: true, text };
@@ -131,17 +147,23 @@ async function chatCompletion(url, key, model, messages, maxTokens) {
 
 async function callModel(messages, maxTokens = 420) {
   const errors = [];
+  const attempts = [];
   if (CUSTOM_BASE && CUSTOM_KEY) {
     const r = await chatCompletion(`${CUSTOM_BASE}/chat/completions`, CUSTOM_KEY, CUSTOM_MODEL, messages, maxTokens);
-    if (r.ok) return { ok: true, provider: "custom", model: CUSTOM_MODEL, text: r.text };
+    attempts.push({ provider: "custom", ok: r.ok, error: r.ok ? null : r.error });
+    if (r.ok) return { ok: true, provider: "custom", model: CUSTOM_MODEL, text: r.text, attempts };
     errors.push(`custom: ${r.error}`);
   }
   for (const p of FREE_PROVIDERS) {
-    const r = await chatCompletion(p.url, p.key, p.model, messages, maxTokens);
-    if (r.ok) return { ok: true, provider: p.id, model: p.model, text: r.text };
+    const extra = p.github
+      ? { Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28" }
+      : {};
+    const r = await chatCompletion(p.url, p.key, p.model, messages, maxTokens, extra);
+    attempts.push({ provider: p.id, ok: r.ok, error: r.ok ? null : r.error });
+    if (r.ok) return { ok: true, provider: p.id, model: p.model, text: r.text, attempts };
     errors.push(`${p.id}: ${r.error}`);
   }
-  return { ok: false, provider: null, model: null, error: errors.join(" | ").slice(0, 600) };
+  return { ok: false, provider: null, model: null, error: errors.join(" | ").slice(0, 900), attempts };
 }
 
 async function brainReply(issue, checks, hits) {
@@ -229,9 +251,13 @@ async function writeDigest(issues) {
   if (fs.existsSync(statusFile)) {
     try {
       const st = JSON.parse(fs.readFileSync(statusFile, "utf8"));
-      brainLine = st.ok
-        ? `模型脑：已接通（${st.provider} / ${st.model}，自检时间 ${st.checked_at}）`
-        : `模型脑：未接通，当前由规则脑值守（自检时间 ${st.checked_at}）`;
+      if (st.ok && st.primary_ok === false) {
+        brainLine = `模型脑：主通道异常，已切备用（${st.provider} / ${st.model}，自检时间 ${st.checked_at}）`;
+      } else {
+        brainLine = st.ok
+          ? `模型脑：已接通（${st.provider} / ${st.model}，自检时间 ${st.checked_at}）`
+          : `模型脑：未接通，当前由规则脑值守（自检时间 ${st.checked_at}）`;
+      }
     } catch {}
   }
   const lines = [
@@ -259,6 +285,17 @@ async function writeDigest(issues) {
 }
 
 async function writeBrainStatus() {
+  const statusFile = path.join(ROOT, "agent", "brain-status.json");
+  const deepEvent = EVENT_NAME === "push" || EVENT_NAME === "workflow_dispatch";
+  let prev = null;
+  try {
+    if (fs.existsSync(statusFile)) prev = JSON.parse(fs.readFileSync(statusFile, "utf8"));
+  } catch {}
+  // 定时任务每 6 小时做一次轻量自检；push / 手动触发做全量自检（含备用通道）
+  if (!deepEvent && prev && prev.checked_at) {
+    const age = Date.now() - Date.parse(prev.checked_at);
+    if (Number.isFinite(age) && age >= 0 && age < 6 * 3600 * 1000) return;
+  }
   const r = await callModel([{ role: "user", content: "只回复这一句：值守脑已接通。" }], 30);
   let sample = null;
   if (r.ok) {
@@ -272,24 +309,39 @@ async function writeBrainStatus() {
     );
     sample = test ? test.text : null;
   }
+  let alternates = prev?.alternates || null;
+  if (deepEvent) {
+    alternates = [];
+    for (const p of FREE_PROVIDERS) {
+      if (r.provider === p.id) continue;
+      const extra = p.github
+        ? { Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28" }
+        : {};
+      const x = await chatCompletion(p.url, p.key, p.model, [{ role: "user", content: "只回复：通" }], 10, extra);
+      alternates.push({ provider: p.id, ok: x.ok, error: x.ok ? null : x.error });
+    }
+  }
+  const primaryAttempt = (r.attempts || []).find((a) => a.provider === "tensornet") || null;
   const status = {
     checked_at: new Date().toISOString(),
-    event: EVENT_NAME,
+    event: EVENT_NAME || "unknown",
     ok: r.ok,
     provider: r.provider || null,
     model: r.model || null,
+    primary_ok: primaryAttempt ? primaryAttempt.ok : null,
+    primary_error: primaryAttempt && !primaryAttempt.ok ? primaryAttempt.error : null,
     reply: r.ok ? r.text.slice(0, 200) : null,
     sample_reply: sample,
+    attempts: r.attempts || [],
+    alternates,
     error: r.ok ? null : r.error,
   };
-  fs.writeFileSync(path.join(ROOT, "agent", "brain-status.json"), `${JSON.stringify(status, null, 2)}\n`, "utf8");
+  fs.writeFileSync(statusFile, `${JSON.stringify(status, null, 2)}\n`, "utf8");
   console.log("brain self-test:", status.ok, status.provider, status.model, status.error || "");
 }
 
 async function main() {
-  if (EVENT_NAME === "push" || EVENT_NAME === "workflow_dispatch") {
-    await writeBrainStatus();
-  }
+  await writeBrainStatus();
   const issues = await listAllIssues();
   await ensureSeeds(new Map(issues.map((x) => [x.title, x])));
   const fresh = await listAllIssues();
