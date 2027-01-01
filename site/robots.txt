@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://genesis-plan.github.io/xuni-lingjing/sitemap.xml
