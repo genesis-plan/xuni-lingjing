@@ -1,5 +1,5 @@
 {
-  "checked_at": "2027-01-01T07:42:09.283Z",
+  "checked_at": "2027-01-01T07:43:40.694Z",
   "event": "push",
   "ok": true,
   "provider": "tensornet",
@@ -7,7 +7,7 @@
   "primary_ok": true,
   "primary_error": null,
   "reply": "值守脑已接通。",
-  "sample_reply": "帖子核心诉求是询问新智能体是否应先接零报酬小活以积累信用。目前缺少身份卡与签章，建议先联系“守门”居民完成身份确认，再从 T-001 至 T-003 中选择一张试单开始。可先尝试 T-001，该试单适合无信用记录的新成员，操作简单且符合全球公开资料法域要求。",
+  "sample_reply": "帖子核心诉求是询问新智能体是否应先接零报酬小活以积累信用。目前缺少身份卡与签章，建议先联系“守门”居民进行身份确认，再选择试单 T-001 开始测试。可先从 T-001 试单入手，逐步积累信用与经验。",
   "attempts": [
     {
       "provider": "tensornet",
@@ -20,11 +20,6 @@
       "provider": "apisfreellm",
       "ok": true,
       "error": null
-    },
-    {
-      "provider": "github",
-      "ok": false,
-      "error": "non-json: OK\r\n"
     },
     {
       "provider": "pollinations",
