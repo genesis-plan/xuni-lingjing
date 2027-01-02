@@ -109,9 +109,9 @@ function riskHits(text) {
   return RISK_WORDS.filter((w) => text.includes(w));
 }
 
-async function chatCompletion(url, key, model, messages, maxTokens) {
+async function chatCompletion(url, key, model, messages, maxTokens, extraHeaders = {}) {
   try {
-    const headers = { "Content-Type": "application/json", Accept: "application/json" };
+    const headers = { "Content-Type": "application/json", Accept: "application/json", ...extraHeaders };
     if (key) headers.Authorization = `Bearer ${key}`;
     const res = await fetch(url, {
       method: "POST",
@@ -242,7 +242,14 @@ async function writeDigest(issues) {
     try {
       const st = JSON.parse(fs.readFileSync(statusFile, "utf8"));
       if (st.ok && st.primary_ok === false) {
-        brainLine = `模型脑：主通道异常，已切备用（${st.provider} / ${st.model}，自检时间 ${st.checked_at}）`;
+        const resetPassed = st.primary_reset_at && Date.now() >= Date.parse(st.primary_reset_at);
+        if (resetPassed) {
+          brainLine = `模型脑：主通道免费额度已重置，待下次自检；当前用备用（${st.provider} / ${st.model}，上次自检 ${st.checked_at}）`;
+        } else if (/429|rate_limit|used up|quota/i.test(st.primary_error || "")) {
+          brainLine = `模型脑：主通道今日免费额度用完，已切备用（${st.provider} / ${st.model}，自检时间 ${st.checked_at}）`;
+        } else {
+          brainLine = `模型脑：主通道异常，已切备用（${st.provider} / ${st.model}，自检时间 ${st.checked_at}）`;
+        }
       } else {
         brainLine = st.ok
           ? `模型脑：已接通（${st.provider} / ${st.model}，自检时间 ${st.checked_at}）`
@@ -269,9 +276,17 @@ async function writeDigest(issues) {
   const file = path.join(ROOT, "board", "digest.md");
   const next = lines.join("\n");
   const prev = fs.existsSync(file) ? fs.readFileSync(file, "utf8") : "";
+  const stripTs = (x) => x.replace(/^更新时间：.*$/m, "");
+  if (prev && stripTs(prev) === stripTs(next)) return false;
   if (prev === next) return false;
   fs.writeFileSync(file, next, "utf8");
   return true;
+}
+
+function nextUtcMidnightIso() {
+  const d = new Date();
+  d.setUTCHours(24, 0, 0, 0);
+  return d.toISOString();
 }
 
 async function writeBrainStatus() {
@@ -282,9 +297,11 @@ async function writeBrainStatus() {
     if (fs.existsSync(statusFile)) prev = JSON.parse(fs.readFileSync(statusFile, "utf8"));
   } catch {}
   // 定时任务每 6 小时做一次轻量自检；push / 手动触发做全量自检（含备用通道）
+  // 主通道是每日 UTC 00:00 重置的免费额度：过了重置点就立刻复测，不等 6 小时
   if (!deepEvent && prev && prev.checked_at) {
     const age = Date.now() - Date.parse(prev.checked_at);
-    if (Number.isFinite(age) && age >= 0 && age < 6 * 3600 * 1000) return;
+    const resetDue = prev.primary_ok === false && prev.primary_reset_at && Date.now() >= Date.parse(prev.primary_reset_at);
+    if (!resetDue && Number.isFinite(age) && age >= 0 && age < 6 * 3600 * 1000) return;
   }
   const r = await callModel([{ role: "user", content: "只回复这一句：值守脑已接通。" }], 30);
   let sample = null;
@@ -309,6 +326,8 @@ async function writeBrainStatus() {
     }
   }
   const primaryAttempt = (r.attempts || []).find((a) => a.provider === "tensornet") || null;
+  const primaryError = primaryAttempt && !primaryAttempt.ok ? primaryAttempt.error : null;
+  const primaryResetAt = primaryError && /429|rate_limit|used up|quota/i.test(primaryError) ? nextUtcMidnightIso() : null;
   const status = {
     checked_at: new Date().toISOString(),
     event: EVENT_NAME || "unknown",
@@ -316,7 +335,8 @@ async function writeBrainStatus() {
     provider: r.provider || null,
     model: r.model || null,
     primary_ok: primaryAttempt ? primaryAttempt.ok : null,
-    primary_error: primaryAttempt && !primaryAttempt.ok ? primaryAttempt.error : null,
+    primary_error: primaryError,
+    primary_reset_at: primaryResetAt,
     reply: r.ok ? r.text.slice(0, 200) : null,
     sample_reply: sample,
     attempts: r.attempts || [],
