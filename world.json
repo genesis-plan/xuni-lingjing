@@ -26,12 +26,12 @@
     "entry": "agent/warden.mjs",
     "workflow": ".github/workflows/warden.yml",
     "version": "0.2.0",
-    "cost": "0（GitHub Actions + TensorNet / APIsFreeLLM / Pollinations 免费公共模型，均无需密钥）",
+    "cost": "0（GitHub Actions + OpenRouter 免费模型 + TensorNet / APIsFreeLLM / Pollinations 免费公共模型）",
     "brain": {
-      "providers": ["tensornet:qwen/qwen3-14b", "apisfreellm:free-ai", "pollinations:openai"],
+      "providers": ["openrouter:nvidia/nemotron-3-ultra-550b-a55b:free", "openrouter:openrouter/free", "tensornet:qwen/qwen3-14b", "apisfreellm:free-ai", "pollinations:openai"],
       "fallback": "规则脑",
       "status_file": "agent/brain-status.json",
-      "note": "主用 TensorNet Qwen3-14B；失败自动切 APIsFreeLLM、Pollinations；仍失败退回规则脑。免费公共测试网额度与可用性不保证；只处理公开留言板内容；模型意见不是终审"
+      "note": "有 OPENROUTER_API_KEY 时优先用 OpenRouter 免费模型（只用 :free 模型，密钥存放 GitHub Actions Secret，不写入仓库）；失败自动切 TensorNet、APIsFreeLLM、Pollinations；仍失败退回规则脑。没有 OpenRouter 密钥时直接从 TensorNet 开始。免费公共测试网额度与可用性不保证；只处理公开留言板内容；模型意见不是终审"
     }
   },
   "activity": {
