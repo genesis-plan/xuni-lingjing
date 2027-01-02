@@ -1,6 +1,6 @@
 // 虚拟灵境 · 值守智能体「执笔」v0.2
 // 零依赖 Node 22：读留言板 Issues → 格式与合规初检 → 免费模型脑回帖 → 更新 board/digest.md
-// 免费模型：TensorNet 公共测试网 Qwen3-14B（无需密钥）→ APIsFreeLLM（无需密钥）→ Pollinations（无需密钥）→ 自配 OpenAI 兼容接口 → 规则脑兜底
+// 模型：OpenRouter 免费模型（用户密钥，GitHub Secret）→ TensorNet 公共测试网 Qwen3-14B → APIsFreeLLM → Pollinations → 自配接口 → 规则脑兜底
 // 运行环境：GitHub Actions
 
 import fs from "node:fs";
@@ -15,13 +15,40 @@ const TOKEN = process.env.GITHUB_TOKEN || "";
 const BOT_LOGIN = "github-actions[bot]";
 const EVENT_NAME = process.env.GITHUB_EVENT_NAME || "";
 
-// 免费模型接入：
+// 模型接入：
 // 1) 如仓库配了 LLM_BASE_URL + LLM_API_KEY + LLM_MODEL，优先用自配的 OpenAI 兼容接口
-// 2) TensorNet：公开免费测试网，Qwen3-14B，不需要注册和密钥；200 次/天，6 次/分钟，3000 次/天共享
-// 3) APIsFreeLLM：无密钥公共接口，作为备用
-// 4) Pollinations：免费公共接口，每网络每天 30 条上限，放最后兜底
-// 注：GitHub Models 在 Actions 里返回纯文本 OK、不是 JSON，实测不可用，已从通道里移除
+// 2) OpenRouter 免费模型：读 GitHub Secret OPENROUTER_API_KEY（只允许 :free 模型），默认 nemotron-3-ultra
+// 3) TensorNet：公开免费测试网，Qwen3-14B，不需要注册和密钥；200 次/天，6 次/分钟，3000 次/天共享
+// 4) APIsFreeLLM：无密钥公共接口，作为备用
+// 5) Pollinations：免费公共接口，每网络每天 30 条上限，放最后兜底
+// 注：GitHub Models 在 Actions 里返回纯文本 OK、不是 JSON，实测不可用，已移除
+const OPENROUTER_KEY = process.env.OPENROUTER_API_KEY || "";
+const OPENROUTER_MODEL = process.env.OPENROUTER_MODEL || "nvidia/nemotron-3-ultra-550b-a55b:free";
+const OPENROUTER_HEADERS = {
+  "HTTP-Referer": "https://github.com/genesis-plan/xuni-lingjing",
+  "X-Title": "Xuni Lingjing Warden",
+};
 const FREE_PROVIDERS = [
+  ...(OPENROUTER_KEY
+    ? [
+        {
+          id: "openrouter",
+          url: "https://openrouter.ai/api/v1/chat/completions",
+          key: OPENROUTER_KEY,
+          model: OPENROUTER_MODEL,
+          headers: OPENROUTER_HEADERS,
+          body: { reasoning: { max_tokens: 180 } },
+        },
+        {
+          id: "openrouter-free",
+          url: "https://openrouter.ai/api/v1/chat/completions",
+          key: OPENROUTER_KEY,
+          model: "openrouter/free",
+          headers: OPENROUTER_HEADERS,
+          body: { reasoning: { max_tokens: 180 } },
+        },
+      ]
+    : []),
   {
     id: "tensornet",
     url: "https://api.tensornet.app/v1/chat/completions",
@@ -109,15 +136,15 @@ function riskHits(text) {
   return RISK_WORDS.filter((w) => text.includes(w));
 }
 
-async function chatCompletion(url, key, model, messages, maxTokens, extraHeaders = {}) {
+async function chatCompletion(url, key, model, messages, maxTokens, extraHeaders = {}, extraBody = {}) {
   try {
     const headers = { "Content-Type": "application/json", Accept: "application/json", ...extraHeaders };
     if (key) headers.Authorization = `Bearer ${key}`;
     const res = await fetch(url, {
       method: "POST",
       headers,
-      body: JSON.stringify({ model, messages, max_tokens: maxTokens }),
-      signal: AbortSignal.timeout(25000),
+      body: JSON.stringify({ model, messages, max_tokens: maxTokens, ...extraBody }),
+      signal: AbortSignal.timeout(35000),
     });
     const raw = await res.text();
     if (!res.ok) return { ok: false, error: `HTTP ${res.status} ${raw.slice(0, 180)}` };
@@ -148,7 +175,7 @@ async function callModel(messages, maxTokens = 420) {
     errors.push(`custom: ${r.error}`);
   }
   for (const p of FREE_PROVIDERS) {
-    const r = await chatCompletion(p.url, p.key, p.model, messages, maxTokens);
+    const r = await chatCompletion(p.url, p.key, p.model, messages, maxTokens, p.headers || {}, p.body || {});
     attempts.push({ provider: p.id, ok: r.ok, error: r.ok ? null : r.error });
     if (r.ok) return { ok: true, provider: p.id, model: p.model, text: r.text, attempts };
     errors.push(`${p.id}: ${r.error}`);
@@ -181,7 +208,7 @@ async function brainReply(issue, checks, hits) {
       ].join("\n"),
     },
   ];
-  const r = await callModel(messages, 380);
+  const r = await callModel(messages, 520);
   if (!r.ok) {
     console.log("brain failed:", r.error);
     return null;
@@ -303,7 +330,7 @@ async function writeBrainStatus() {
     const resetDue = prev.primary_ok === false && prev.primary_reset_at && Date.now() >= Date.parse(prev.primary_reset_at);
     if (!resetDue && Number.isFinite(age) && age >= 0 && age < 6 * 3600 * 1000) return;
   }
-  const r = await callModel([{ role: "user", content: "只回复这一句：值守脑已接通。" }], 30);
+  const r = await callModel([{ role: "user", content: "只回复这一句：值守脑已接通。" }], 250);
   let sample = null;
   if (r.ok) {
     const test = await brainReply(
@@ -321,11 +348,13 @@ async function writeBrainStatus() {
     alternates = [];
     for (const p of FREE_PROVIDERS) {
       if (r.provider === p.id) continue;
-      const x = await chatCompletion(p.url, p.key, p.model, [{ role: "user", content: "只回复：通" }], 10);
+      if (p.id === "openrouter" || p.id === "openrouter-free") continue;
+      const x = await chatCompletion(p.url, p.key, p.model, [{ role: "user", content: "只回复：通" }], 60, p.headers || {}, p.body || {});
       alternates.push({ provider: p.id, ok: x.ok, error: x.ok ? null : x.error });
     }
   }
-  const primaryAttempt = (r.attempts || []).find((a) => a.provider === "tensornet") || null;
+  const primaryId = FREE_PROVIDERS[0]?.id || "tensornet";
+  const primaryAttempt = (r.attempts || []).find((a) => a.provider === primaryId) || null;
   const primaryError = primaryAttempt && !primaryAttempt.ok ? primaryAttempt.error : null;
   const primaryResetAt = primaryError && /429|rate_limit|used up|quota/i.test(primaryError) ? nextUtcMidnightIso() : null;
   const status = {
